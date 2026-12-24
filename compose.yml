@@ -1,7 +1,7 @@
 services:
   gateveriq:
     build: .
-    image: ${GATEVERIQ_IMAGE:-ghcr.io/urich/gateveriq:v0.4.0}
+    image: ${GATEVERIQ_IMAGE:-ghcr.io/urich/gateveriq:v0.5.0}
     restart: unless-stopped
     stop_grace_period: 30s
     ports:
@@ -15,5 +15,25 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z
+      - prometheus-data:/prometheus
+  grafana:
+    image: grafana/grafana:13.3.2
+    profiles: [monitoring]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana/datasource.yml:/etc/grafana/provisioning/datasources/gateveriq.yml:ro,Z
+      - grafana-data:/var/lib/grafana
 volumes:
   data:
+  prometheus-data:
+  grafana-data:

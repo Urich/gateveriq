@@ -114,6 +114,56 @@ and history pseudonyms. For emergency rotation stop issuance/service, expire or
 purge outstanding challenges, securely replace the key and require new operations.
 
 `GET /health` returns `ok` for liveness, not database readiness. Cleanup failures
-are written to stderr. Metrics, audit dashboards, graceful draining, clustering
+are written to stderr. Audit dashboards, graceful draining and clustering
 remain outside this prototype. Keep clocks synchronized and monitor disk/CPU usage.
 Version tags trigger the tested Ubuntu/Docker release workflow.
+
+## Prometheus and Grafana
+
+GateVeriQ exports process-local metrics at `GET /metrics` on the internal API.
+For a native installation, run `curl http://127.0.0.1:9081/metrics` or configure
+an existing Prometheus on the same host to scrape that address. Access to
+`/metrics` is controlled by the internal API network. Scraping requires no integration secret.
+
+To start GateVeriQ and the monitoring stack from the repository root, run:
+
+```sh
+docker compose --profile monitoring up -d --build
+```
+
+Prometheus scrapes `gateveriq:9081` every 15 seconds. Check for `UP` on the
+[targets page](http://127.0.0.1:9090/targets) and open **Explore → Prometheus**
+in [Grafana](http://127.0.0.1:3000). On a fresh Grafana installation, sign in
+with `admin` / `admin` and set a new password. The data source is provisioned
+automatically. Named volumes store the time series and Grafana settings.
+
+### GateVeriQ metrics
+
+| Metric | Type | Service labels | Measurement |
+|---|---|---|---|
+| `gateveriq_http_requests_total` | Counter | `api`, `route`, `status` | HTTP responses produced, including errors |
+| `gateveriq_http_request_duration_seconds` | Histogram | `api`, `route` | Time for a handler to produce a response, in seconds |
+| `gateveriq_challenges_created_total` | Counter | — | New challenges committed to SQLite |
+| `gateveriq_verifications_consumed_total` | Counter | `verification_method` | First successful use of a verification token, by method (`pow` or `pow_visual`) |
+| `gateveriq_login_outcomes_total` | Counter | `result` | Login outcomes reported by a website after verification (`success` or `failure`) |
+
+The `api` label is either `public` or `internal`. The `route` label contains a
+route template or `unmatched` for unknown paths. The `status` label is the HTTP
+response code. Two identical requests to consume a token produce two HTTP responses
+and one consumption event. The same rule applies to challenge creation and login
+outcome reporting. Counters reset when the service restarts.
+
+To label all metrics from a target by environment, add `labels: {env: staging}`
+alongside `targets` in the [Prometheus configuration](../monitoring/prometheus.yml).
+After reloading the configuration, select new samples with `{job="gateveriq", env="staging"}`.
+
+### Grafana queries
+
+| PromQL query | Measurement |
+|---|---|
+| `up{job="gateveriq"}` | Last scrape result recorded by Prometheus (1 for success, 0 for failure) |
+| `sum by (api, route, status) (rate(gateveriq_http_requests_total[5m]))` | Requests per second by API, route and HTTP status |
+| `histogram_quantile(0.95, sum by (le, route) (rate(gateveriq_http_request_duration_seconds_bucket[5m])))` | 95th percentile response time by route in seconds |
+| `increase(gateveriq_challenges_created_total[1h])` | Estimated number of new challenges in one hour |
+| `sum by (verification_method) (increase(gateveriq_verifications_consumed_total[1h]))` | Tokens consumed by verification method (`pow`, `pow_visual`) |
+| `sum by (result) (increase(gateveriq_login_outcomes_total[1h]))` | Successful and failed logins reported by integrations |

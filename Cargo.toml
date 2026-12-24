@@ -1,6 +1,6 @@
 [package]
 name = "gateveriq"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 description = "Self-hosted proof-of-work verification service"
 
@@ -10,6 +10,7 @@ base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
 hmac = "0.12"
 image = { version = "0.25", default-features = false, features = ["png"] }
+prometheus = { version = "0.14", default-features = false }
 rand = "0.8"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rusqlite = { version = "0.32", features = ["bundled"] }

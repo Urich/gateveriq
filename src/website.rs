@@ -301,7 +301,7 @@ pub fn outcome(app: &Shared, headers: &HeaderMap, p: LoginOutcome) -> Result<Val
     let tx = db.transaction().map_err(db_error)?;
     let row:Option<(String,String)> = tx.query_row("SELECT c.id,w.account_hash FROM challenges c JOIN website_attempts w ON w.challenge_id=c.id WHERE c.integration_id=?1 AND c.action=?2 AND c.context=?3 AND c.request_id=?4 AND c.consumed_at>?5",params![p.integration_id,p.action,p.context_id,p.request_id,service::now()-app.config.retention_seconds],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(db_error)?;
     let (id, account) = row.ok_or(bad("VERIFICATION_NOT_CONSUMED"))?;
-    tx.execute(
+    let inserted = tx.execute(
         "INSERT OR IGNORE INTO login_outcomes(challenge_id,integration_id,account_hash,success,created,action) VALUES(?1,?2,?3,?4,?5,?6)",
         params![id, p.integration_id, account, p.success, service::now(), p.action],
     )
@@ -317,6 +317,13 @@ pub fn outcome(app: &Shared, headers: &HeaderMap, p: LoginOutcome) -> Result<Val
         return Err(bad("OUTCOME_CONFLICT"));
     }
     tx.commit().map_err(db_error)?;
+    if inserted > 0 {
+        let result = if p.success { "success" } else { "failure" };
+        app.metrics
+            .login_outcomes
+            .with_label_values(&[result])
+            .inc();
+    }
     Ok(json!({"recorded":true}))
 }
 async fn issue(

@@ -799,7 +799,12 @@ async fn website_adaptive_interaction_and_sticky_step_up() {
 
 #[tokio::test]
 async fn website_binding_outcome_and_step_up() {
+    use axum::{
+        body::{to_bytes, Body},
+        http::Request,
+    };
     use gateveriq::website::{outcome, LoginOutcome};
+    use tower::ServiceExt;
     let (_dir, a, id, h) = website_setup();
     let ctx = context(&a, &id, &h);
     let p = web_prepare(&a, &h, &id, &ctx, "opaque-account-1").unwrap();
@@ -841,12 +846,43 @@ async fn website_binding_outcome_and_step_up() {
         "CONTEXT_MISMATCH"
     );
     consume(&a, &h, request(&id, token, &ctx, "login-request")).unwrap();
+    consume(&a, &h, request(&id, token, &ctx, "login-request")).unwrap();
     outcome(&a, &h, report(false)).unwrap();
     outcome(&a, &h, report(false)).unwrap();
     assert_eq!(
         outcome(&a, &h, report(true)).unwrap_err().1,
         "OUTCOME_CONFLICT"
     );
+    let (public, internal) = routers(a.clone());
+    let get = |uri| Request::get(uri).body(Body::empty()).unwrap();
+    assert_eq!(
+        public.oneshot(get("/metrics")).await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    let rejected = internal
+        .clone()
+        .oneshot(get("/internal/v1/web/attempts"))
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), StatusCode::METHOD_NOT_ALLOWED);
+    let response = internal.oneshot(get("/metrics")).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), 100_000).await.unwrap();
+    let metrics = std::str::from_utf8(&body).unwrap();
+    for sample in [
+        "gateveriq_challenges_created_total 1",
+        r#"gateveriq_verifications_consumed_total{verification_method="pow"} 1"#,
+        r#"gateveriq_login_outcomes_total{result="failure"} 1"#,
+        r#"gateveriq_login_outcomes_total{result="success"} 0"#,
+        r#"gateveriq_http_requests_total{api="public",route="/public/v1/web/solutions",status="200"} 1"#,
+        r#"gateveriq_http_requests_total{api="public",route="unmatched",status="404"} 1"#,
+        r#"gateveriq_http_requests_total{api="internal",route="/internal/v1/web/attempts",status="405"} 1"#,
+    ] {
+        assert!(
+            metrics.lines().any(|line| line == sample),
+            "missing {sample}"
+        );
+    }
     let reopened = App::open(a.config.clone()).unwrap();
     let risk = web_prepare(
         &reopened,

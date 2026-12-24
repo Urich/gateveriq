@@ -41,8 +41,11 @@ docker compose exec gateveriq gateveriq --config /data/config.toml integration-c
 
 Save the printed secret on your backend. Inside Docker the internal API listens on
 `0.0.0.0:9081` and is reachable by other containers on the same Compose network at
-`http://gateveriq:9081`. Port 9081 is **not published on the host**; internal routes
-still require the integration secret. For example, add your backend to this Compose
+`http://gateveriq:9081`. Compose keeps port 9081 private. The `/internal/v1/`
+endpoints require the integration secret. Prometheus can scrape `GET /metrics`
+over the same private network without credentials. [Monitoring setup](deployment.md#prometheus-and-grafana).
+
+For example, add your backend to this Compose
 project (adapt the image and environment variable to your application):
 
 ```yaml

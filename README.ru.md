@@ -31,21 +31,6 @@ Gateveriq объединяет вычислительные задачи SHA-256
 
 ## Запуск демо для сайта
 
-В Windows выполните:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\start.ps1
-```
-
-Скрипт собирает проект, создаёт недостающую конфигурацию и интеграцию демо,
-сохраняет её данные в `.demo-credentials.json` и запускает API вместе с сайтом.
-Откройте http://127.0.0.1:8090. Для остановки нажмите Ctrl+C.
-Параметр `-InitOnly` выполняет только подготовку. При повторном запуске настройки
-и интеграция используются повторно. Храните файл `.demo-credentials.json` в секрете.
-Нужны Rust/Cargo, инструменты сборки C/C++ и Python 3 для демо.
-Существующий `config.toml` должен использовать стандартные адреса API:
-`127.0.0.1:9080` и `127.0.0.1:9081`.
-
 В корне репозитория выполните первоначальную настройку:
 
 ```powershell
@@ -125,6 +110,7 @@ cargo run --locked -- integration-create --name website --actions login --origin
 - [Общее подключение](docs/ru/integration-guide.md)
 - [Вход на сайт и визуальное демо](docs/ru/website-integration.md)
 - [Развёртывание и настройки](docs/ru/deployment.md)
+- [Prometheus и Grafana: запуск, метрики сервиса и запросы](docs/ru/deployment.md#prometheus-и-grafana)
 - [Безопасность и ограничения](docs/ru/security.md)
 - [Тестирование и диагностика](docs/ru/testing.md)
 - [Исторические иллюстрации и промпты](assets/visual/README.md)

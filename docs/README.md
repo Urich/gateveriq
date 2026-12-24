@@ -11,6 +11,7 @@ Start with the [quick start](../README.md), then choose a guide:
 | [General integration](integration-guide.md) | Application operation binding and original PoW flow |
 | [Website integration](website-integration.md) | Login, Node.js SDK, browser helper and visual verification |
 | [Deployment](deployment.md) | Configuration, CLI, proxies and backups |
+| [Prometheus and Grafana](deployment.md#prometheus-and-grafana) | Monitoring setup, metric names, labels and PromQL examples |
 | [Security](security.md) | Guarantees, data handling and limitations |
 | [Testing](testing.md) | Checks, demo and troubleshooting |
 | [Illustrations](../assets/visual/README.md) | Local assets, offline preparation and original prompts |

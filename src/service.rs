@@ -57,6 +57,7 @@ impl Config {
     }
 }
 pub struct App {
+    pub(crate) metrics: crate::metrics::Metrics,
     pub db: Mutex<Connection>,
     pub config: Config,
     key: Vec<u8>,
@@ -100,6 +101,7 @@ impl App {
         db.execute_batch("CREATE TABLE IF NOT EXISTS action_visual_policies(integration_id TEXT NOT NULL,action TEXT NOT NULL,visual TEXT NOT NULL CHECK(visual IN ('adaptive','always')),PRIMARY KEY(integration_id,action),FOREIGN KEY(integration_id,action) REFERENCES actions(integration_id,action));
             CREATE INDEX IF NOT EXISTS outcome_action_history ON login_outcomes(integration_id,account_hash,action,created);")?;
         Ok(Arc::new(Self {
+            metrics: crate::metrics::Metrics::new()?,
             db: Mutex::new(db),
             config,
             key,
@@ -349,6 +351,7 @@ pub fn prepare(app: &Shared, headers: &HeaderMap, p: Prepare) -> Result<Challeng
     tx.execute("INSERT INTO challenges(id,integration_id,action,context,salt,difficulty,expires) VALUES(?1,?2,?3,?4,?5,?6,?7)",params![c.challenge_id,p.integration_id,p.action,p.context_id,c.salt,c.difficulty_bits,c.expires_at]).map_err(db_error)?;
     tx.execute("UPDATE challenges SET visual_policy=COALESCE((SELECT visual FROM action_visual_policies WHERE integration_id=?1 AND action=?2),'adaptive') WHERE id=?3", params![p.integration_id,p.action,c.challenge_id]).map_err(db_error)?;
     tx.commit().map_err(db_error)?;
+    app.metrics.challenges.inc();
     Ok(c)
 }
 pub fn solution(app: &Shared, p: Solution) -> Result<Value, Error> {
@@ -501,6 +504,12 @@ pub fn consume(app: &Shared, headers: &HeaderMap, p: Consume) -> Result<Value, E
         .map_err(db_error)?;
     }
     tx.commit().map_err(db_error)?;
+    if consumed.is_none() {
+        app.metrics
+            .consumed
+            .with_label_values(&[method.as_str()])
+            .inc();
+    }
     Ok(json!({"valid":true,"action":action,"context_id":context,"verification_method":method}))
 }
 /// Evaluate persistent per-integration / transport-source history before issuing tokens.
@@ -625,9 +634,14 @@ pub fn routers(a: Shared) -> (Router, Router) {
         .route("/internal/v1/verifications/consume", post(check))
         .layer(DefaultBodyLimit::max(4096))
         .with_state(a.clone());
+    let public = crate::website::public_routes(public, a.clone());
+    let internal = crate::website::internal_routes(internal, a.clone());
+    let exporter = Router::new()
+        .route("/metrics", get(crate::metrics::scrape))
+        .with_state(a.clone());
     (
-        crate::website::public_routes(public, a.clone()),
-        crate::website::internal_routes(internal, a),
+        crate::metrics::instrument(public, a.clone(), "public"),
+        crate::metrics::instrument(internal, a, "internal").merge(exporter),
     )
 }
 pub async fn serve(a: Shared) -> Result<(), Box<dyn std::error::Error>> {
